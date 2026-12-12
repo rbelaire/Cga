@@ -31,7 +31,7 @@ export default function FlightsStep({ event }) {
       if (!list.length) continue
       next[flight] = list.map((player) => {
         const prev = rows.find((row) => row.name === player.name) || {}
-        return { ...playerRow(player), score: prev.score || '', wd: Boolean(prev.wd), eligible: prev.eligible !== false }
+        return { ...playerRow(player), score: prev.score ?? '', wd: Boolean(prev.wd), eligible: prev.eligible !== false }
       })
     }
     await save(next)

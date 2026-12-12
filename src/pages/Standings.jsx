@@ -3,7 +3,7 @@ import { DB } from '../db'
 import { useSubscription } from '../hooks/useSubscription'
 import { buildMostImproved } from '../domain/improved'
 import { computeScratch } from '../utils/computeScratch'
-import { FLIGHT_ORDER } from '../utils/flightOrder'
+import { sortFlights } from '../utils/flightOrder'
 import { formatName } from '../utils/formatName'
 import PageWrapper from '../components/layout/PageWrapper'
 import Empty from '../components/ui/Empty'
@@ -25,6 +25,7 @@ export default function Standings() {
   useEffect(() => { document.title = 'Standings | CGA 2026' }, [])
   const [tab, setTab] = useState('hdcp')
   const standings = useSubscription(DB.listenStandings, [])
+  const flights = sortFlights(Object.keys(standings?.flights ?? {})).filter(flight => standings.flights[flight]?.length)
   const ptm = useSubscription(DB.listenPtm, [])
   const beginning = useSubscription(DB.listenBeginningPtm, [])
   const results = useSubscription(DB.listenResults, [])
@@ -45,8 +46,8 @@ export default function Standings() {
 
       {tab === 'hdcp' && (
         <div className="space-y-6">
-          {FLIGHT_ORDER.every((flight) => !(standings?.flights?.[flight] || []).length) && <Empty title="Handicap standings are not posted yet." />}
-          {FLIGHT_ORDER.map((flight) => {
+          {!flights.length && <Empty title="Handicap standings are not posted yet." />}
+          {flights.map((flight) => {
             const rows = standings?.flights?.[flight] || []
             if (!rows.length) return null
             return (

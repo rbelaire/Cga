@@ -1,4 +1,5 @@
-import { FLIGHT_ORDER, NEW_PLAYERS_FLIGHT } from '../utils/flightOrder.js'
+import { scoreComplete, scoreOf } from './scores.js'
+import { FLIGHT_ORDER, NEW_PLAYERS_FLIGHT, sortFlights } from '../utils/flightOrder.js'
 import { calcFlightPOY } from '../utils/poy.js'
 import { calcPtmFromHistory } from '../utils/roundPtm.js'
 
@@ -6,12 +7,6 @@ const SEASON_FLIGHTS = FLIGHT_ORDER
 
 function roundPoints(value) {
   return Math.round((Number(value) || 0) * 10) / 10
-}
-
-function scoreOf(row) {
-  if (!row || row.wd) return null
-  const score = Number(row.score ?? row.points)
-  return Number.isFinite(score) ? score : null
 }
 
 function previousScore(previousResult, name) {
@@ -44,46 +39,26 @@ export function updateMemberForScore(member, score, previousEventScore) {
   }
 }
 
-export function buildEventResult({ tournament, scoreData, flights = SEASON_FLIGHTS }) {
+export function buildEventResult({ tournament, scoreData = {} }) {
   const leaderboard = {}
   const flightWinners = []
 
-  for (const flight of flights) {
-    const ranked = calcFlightPOY(scoreData?.[flight] ?? [])
-    const rows = [...ranked].sort((a, b) => {
-      if (a.wd && !b.wd) return 1
-      if (!a.wd && b.wd) return -1
-      return (a.rank ?? 99) - (b.rank ?? 99)
-    })
-    leaderboard[flight] = rows
-      .filter((row) => row?.name && (row.wd || scoreOf(row) != null))
-      .map((row) => ({
-        rank: row.wd ? null : (row.rank ?? 0),
-        name: row.name,
-        poy: row.poy ?? 0,
-        points: scoreOf(row) ?? 0,
-        ptm: Math.round(Number(row.ptm)) || 0,
-        plusMinus: row.plusMinus ?? 0,
-        ...(row.wd ? { wd: true } : {}),
-      }))
-    if (!leaderboard[flight].length) {
-      delete leaderboard[flight]
-      continue
-    }
-    const winner = leaderboard[flight].find((row) => row.rank === 1)
-    if (winner) flightWinners.push({ flight, winner: winner.name, points: winner.poy ?? 0 })
-  }
-
-  const newcomers = (scoreData?.[NEW_PLAYERS_FLIGHT] ?? []).filter((row) => row?.name && scoreOf(row) != null)
-  if (newcomers.length) {
-    leaderboard[NEW_PLAYERS_FLIGHT] = newcomers.map((row) => ({
-      rank: 0,
+  for (const flight of sortFlights(Object.keys(scoreData))) {
+    const newcomer = flight === NEW_PLAYERS_FLIGHT
+    const players = scoreData[flight].filter(row => row?.name && scoreComplete(row))
+    if (!players.length) continue
+    const rows = newcomer ? players : calcFlightPOY(players)
+    leaderboard[flight] = rows.map(row => ({
+      rank: row.wd ? null : newcomer ? 0 : (row.rank ?? 0),
       name: row.name,
-      poy: 0,
+      poy: newcomer ? 0 : (row.poy ?? 0),
       points: scoreOf(row) ?? 0,
       ptm: Math.round(Number(row.ptm)) || 0,
-      plusMinus: scoreOf(row) != null && row.ptm !== '' && row.ptm != null ? scoreOf(row) - Number(row.ptm) : 0,
-    }))
+      plusMinus: newcomer ? 0 : (row.plusMinus ?? 0),
+      ...(row.wd ? { wd: true } : {}),
+    })).sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity))
+    const winner = leaderboard[flight].find(row => row.rank === 1)
+    if (winner) flightWinners.push({ flight, winner: winner.name, points: winner.poy })
   }
 
   return {
@@ -157,6 +132,8 @@ export function accumulateSeason(currentDoc, previousResult, nextResult, field, 
 }
 
 export function buildPublish({ tournament, scoreData, standings, poy, members, ptmList, previousResult }) {
+  const field = Object.values(scoreData ?? {}).flat()
+  if (!field.length || !field.every(scoreComplete)) throw new Error('Enter a score or WD for every player.')
   const stamped = {}
   for (const [flight, rows] of Object.entries(scoreData || {})) {
     stamped[flight] = (rows || []).map((row) => {
@@ -169,12 +146,9 @@ export function buildPublish({ tournament, scoreData, standings, poy, members, p
   }
 
   const resultDoc = buildEventResult({ tournament, scoreData: stamped })
-  const nextMembers = (members || []).map((member) => {
-    let score = null
-    for (const rows of Object.values(stamped)) {
-      const row = (rows || []).find((item) => item?.name === member.name)
-      if (row) score = scoreOf(row)
-    }
+  const scores = new Map(field.map(row => [row.name, scoreOf(row)]))
+  const nextMembers = (members || []).map(member => {
+    const score = scores.get(member.name)
     if (score == null) return member
     return updateMemberForScore(member, score, previousScore(previousResult, member.name))
   })

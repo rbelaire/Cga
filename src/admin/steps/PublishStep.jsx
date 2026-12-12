@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+import { scoreComplete } from '../../domain/scores'
 import { useState } from 'react'
 import { DB } from '../../db'
 import { buildPublish } from '../../domain/publish'
@@ -18,15 +20,6 @@ export default function PublishStep({ event }) {
     setBusy(true)
     setMessage('')
     try {
-      const payload = buildPublish({
-        tournament: event,
-        scoreData: club.scores[event.id],
-        standings: club.standings,
-        poy: club.poy,
-        members: club.members,
-        ptmList: club.ptm,
-        previousResult: club.results[event.id] || null,
-      })
       const snapshot = createSnapshotEntry({
         type: 'pre-publish',
         user: club.actor,
@@ -45,15 +38,11 @@ export default function PublishStep({ event }) {
       const status = { ...(club.status || {}), completed: { ...(club.status?.completed || {}), [event.id]: true } }
       await DB.batchPublish({
         tid: event.id,
-        resultDoc: payload.resultDoc,
-        standings: payload.standings,
-        poy: payload.poy,
-        members: payload.members,
-        ptm: payload.ptm,
+        ...payload,
         status,
       })
       await note('Results published', event.name, club.actor)
-      setMessage('Published. The public pages now include this event, and the season totals kept everyone who did not play. Restore the snapshot from History if you need to undo it.')
+      setMessage('Results published.')
       setOpen(false)
     } catch (error) {
       setMessage(error?.message || 'Publish did not finish. Nothing partial is guaranteed; check History before trying again.')
@@ -64,18 +53,43 @@ export default function PublishStep({ event }) {
 
   if (!club.ready) return <Notice>Loading the saved season…</Notice>
 
+  if (!field.length) return <Notice>Add players to the field first.</Notice>
+  const missing = field.filter(row => !scoreComplete(row))
+  if (missing.length) return (
+    <Notice>
+      Enter a score or WD for {missing.map(row => row.name).join(', ')}.{' '}
+      <Link className="underline" to={`/admin?event=${event.id}&step=scores`}>Edit scores</Link>
+    </Notice>
+  )
+
+  const payload = buildPublish({
+    tournament: event,
+    scoreData: club.scores[event.id],
+    standings: club.standings,
+    poy: club.poy,
+    members: club.members,
+    ptmList: club.ptm,
+    previousResult: club.results[event.id] || null,
+  })
+
   return (
     <div className="space-y-4">
-      <Help>Publishing writes the leaderboard, season points, roster points-to-make, and the public points list together. A snapshot is saved first so History can put the season back.</Help>
       {message && <Notice>{message}</Notice>}
-      <Panel title="Publish results">
-        <p className="text-sm text-gray-600 mb-3">{field.length} players will be included. This does not replace the season with only this event.</p>
-        <button type="button" className="btn-primary" disabled={!field.length} onClick={() => setOpen(true)}>Review and publish</button>
+      <Panel title={`${field.length} entered · ${field.filter(row => row.wd).length} withdrawn`}>
+        {Object.entries(payload.resultDoc.leaderboard).map(([flight, rows]) => (
+          <div key={flight} className="mb-3">
+            <h3 className="font-semibold">{flight}</h3>
+            {rows.map(row => <p key={row.name}>{row.name} · {row.wd ? 'WD' : `${row.points} scored · ${row.poy} POY`}</p>)}
+          </div>
+        ))}
+        <Help>{club.results[event.id] ? 'Publishing again replaces this event’s points.' : 'Publishing adds these points to the season.'} A snapshot is saved first.</Help>
+        <button type="button" className="btn-primary" disabled={busy} onClick={() => setOpen(true)}>Publish results</button>
+        {club.results[event.id] && <Link className="ml-3 underline" to={`/tournaments/${event.id}`}>View public results</Link>}
       </Panel>
       {open && (
         <Confirm
           title={`Publish ${event.name}?`}
-          body="The public site will show these results, and season points will be updated. You can restore the snapshot from History."
+          body="The public site will show these results, and season points will be updated."
           confirmLabel="Publish"
           busy={busy}
           onCancel={() => setOpen(false)}

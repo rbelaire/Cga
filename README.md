@@ -5,7 +5,7 @@ Live site: https://rbelaire.github.io/Cga/
 React + Firebase site for the public schedule and for board members running an event.
 
 - Public pages: schedule, pairings, standings, members, rules, sponsors.
-- Admin: a step-by-step event flow (field, flights, pairings, scores, review, publish) plus roster, accounts, downloads, and history.
+- Admin: a step-by-step event flow (field, flights, pairings, scores, review & publish) plus roster, accounts, downloads, and history.
 - Firestore documents stay compatible with the current live data. No migration.
 - GitHub Pages serves the production build from `/Cga/`. Routes use `HashRouter`.
 

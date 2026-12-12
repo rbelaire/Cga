@@ -1,6 +1,5 @@
-import { SCORE_FLIGHTS } from './flightOrder.js'
+import { scoreComplete } from '../domain/scores.js'
 
-const DEFAULT_SCORE_FLIGHTS = SCORE_FLIGHTS
 const FIELD_CAP = 120  // maximum number of paid-and-entered players per tournament
 
 function asObject(value) {
@@ -15,10 +14,6 @@ function countUniqueByName(players) {
   return names.size
 }
 
-function hasScore(value) {
-  return value !== '' && value != null
-}
-
 export function computeTournamentWorkflowState({
   tournamentId,
   tournament = null,
@@ -27,16 +22,16 @@ export function computeTournamentWorkflowState({
   paymentsByTournament = {},
   resultsByTournament = {},
   lifecycleByTournament = {},
-  scoreFlights = DEFAULT_SCORE_FLIGHTS,
+  scoreFlights,
 }) {
   const scoreTid = asObject(scoresByTournament[tournamentId])
-  const players = scoreFlights.flatMap(flight => {
+  const players = (scoreFlights ?? Object.keys(scoreTid)).flatMap(flight => {
     const rows = scoreTid[flight]
     return Array.isArray(rows) ? rows : []
   })
 
   const enteredCount = countUniqueByName(players)
-  const scoredCount = countUniqueByName(players.filter(p => hasScore(p?.score) || p?.wd === true))
+  const scoredCount = countUniqueByName(players.filter(scoreComplete))
 
   const paymentMap = asObject(paymentsByTournament[tournamentId])
   const paidCount = Object.keys(paymentMap).length

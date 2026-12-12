@@ -11,7 +11,6 @@ import FieldStep from './steps/FieldStep'
 import FlightsStep from './steps/FlightsStep'
 import PairingsStep from './steps/PairingsStep'
 import ScoresStep from './steps/ScoresStep'
-import ReviewStep from './steps/ReviewStep'
 import PublishStep from './steps/PublishStep'
 import RosterPage from './RosterPage'
 import PeoplePage from './PeoplePage'
@@ -24,8 +23,7 @@ const STEPS = [
   ['flights', 'Flights'],
   ['pairings', 'Pairings'],
   ['scores', 'Scores'],
-  ['review', 'Review'],
-  ['publish', 'Publish'],
+  ['publish', 'Review & publish'],
 ]
 
 const LINKS = [
@@ -115,8 +113,8 @@ function EventDesk() {
     )
   }
 
-  const index = Math.max(0, STEPS.findIndex(([key]) => key === step))
-  const Step = [FieldStep, FlightsStep, PairingsStep, ScoresStep, ReviewStep, PublishStep][index] || FieldStep
+  const index = Math.max(0, STEPS.findIndex(([key]) => key === (step === 'review' ? 'publish' : step)))
+  const Step = [FieldStep, FlightsStep, PairingsStep, ScoresStep, PublishStep][index] || FieldStep
   const next = STEPS[index + 1]
 
   return (
@@ -129,8 +127,8 @@ function EventDesk() {
           <button key={key} type="button" onClick={() => setParams({ event: event.id, step: key })} className={`px-3 py-2 rounded-md text-sm whitespace-nowrap ${stepIndex === index ? 'bg-forest text-white' : 'bg-white border border-[#E5E0D4]'}`}>{stepIndex + 1}. {label}</button>
         ))}
       </div>
-      <Step event={event} />
-      {next && <button type="button" className="btn-primary mt-4" onClick={() => setParams({ event: event.id, step: next[0] })}>Next: {next[1]}</button>}
+      <Step key={event.id} event={event} />
+      {next && step !== 'scores' && <button type="button" className="btn-primary mt-4" onClick={() => setParams({ event: event.id, step: next[0] })}>Next: {next[1]}</button>}
     </div>
   )
 }
