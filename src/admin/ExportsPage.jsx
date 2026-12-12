@@ -3,12 +3,13 @@ import scheduleData from '../data/schedule.json'
 import venmoImage from '../../cga-pay-venmo.jpg'
 import { DB } from '../db'
 import { mergeSchedule } from '../domain/schedule'
-import { calcFlightPOY } from '../utils/poy'
-import { SCORE_FLIGHTS } from '../utils/flightOrder'
+import { buildRoundsByName, capProvisionalLeaderboard } from '../utils/poy'
+import { buildEventResult } from '../domain/publish'
+import { sortFlights } from '../utils/flightOrder'
 import { exportCreditsPDF } from '../exports/creditsPdf'
 import { exportFieldRosterPDF, exportPairingsPDF, exportPtmPDF, exportResultsPDF, exportTournamentInfoPDF } from '../exports/pdfExports'
 import { exportBirdiePoolXLSX, exportCreditsXLSX, exportPaymentsXLSX, exportPayoutDocXLSX, exportPtmXLSX, exportResultsXLSX } from '../exports/xlsxExports'
-import { playersIn } from './roster'
+import { playersIn } from '../domain/field'
 import { useClub } from './useClub'
 import { Help, Notice, Panel } from './ui'
 
@@ -21,13 +22,17 @@ export default function ExportsPage() {
   const schedule = mergeSchedule(scheduleData, club.status)
   const event = schedule.find((item) => item.id === tid) || schedule[0]
   const info = { ...event, ...(club.lifecycle[tid]?.info || {}) }
-  const flightOf = Object.fromEntries(playersIn(club.scores[tid]).map((row) => [row.name, row.flight]))
-  const fieldMembers = club.members.map((member) => ({ ...member, flight: flightOf[member.name] || member.flight || '' }))
+  const cards = club.scores[tid] ?? {}
+  const flights = sortFlights(Object.keys(cards))
+  const fieldMembers = playersIn(cards)
+  const results = club.results[tid]?.leaderboard
+    ? capProvisionalLeaderboard(club.results[tid].leaderboard, buildRoundsByName(club.members))
+    : buildEventResult({ tournament: info, scoreData: cards }).leaderboard
 
   async function run(work, flag) {
     setMessage('')
     try {
-      await work()
+      if (await work() === false) throw new Error('Publish results before creating this file.')
       if (flag) await DB.saveLifecycle(tid, { ...(club.lifecycle[tid] || {}), [flag]: Date.now() })
       setMessage('Download started.')
     } catch (error) {
@@ -47,14 +52,15 @@ export default function ExportsPage() {
         </select>
       </label>
       <Panel title="Files for this event">
+        <Help>{club.results[tid] ? 'Results use the published leaderboard.' : 'Draft results include saved scores and withdrawals.'}</Help>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="btn-outline" onClick={() => run(() => exportTournamentInfoPDF({ tournament: info, venmoImageUrl: venmoImage, logoUrl }))}>Event sheet (PDF)</button>
           <button type="button" className="btn-outline" onClick={() => run(() => exportPairingsPDF({ tournament: info, pairings: club.pairings[tid] || [], logoUrl }))}>Pairings (PDF)</button>
-          <button type="button" className="btn-outline" onClick={() => run(() => exportFieldRosterPDF({ tournament: info, paymentMap: club.payments[tid] || {}, members: fieldMembers, flights: SCORE_FLIGHTS, logoUrl }))}>Field roster (PDF)</button>
+          <button type="button" className="btn-outline" onClick={() => run(() => exportFieldRosterPDF({ tournament: info, paymentMap: club.payments[tid] || {}, members: fieldMembers, flights, logoUrl }))}>Field roster (PDF)</button>
           <button type="button" className="btn-outline" onClick={() => run(() => exportPaymentsXLSX(info, club.payments[tid] || {}, fieldMembers))}>Field roster (Excel)</button>
-          <button type="button" className="btn-outline" onClick={() => run(() => exportResultsPDF({ tournament: info, flightData: club.scores[tid] || {}, flights: SCORE_FLIGHTS, calcFlightPOY, logoUrl }))}>Results (PDF)</button>
-          <button type="button" className="btn-outline" onClick={() => run(() => exportResultsXLSX(info, club.scores[tid] || {}))}>Results (Excel)</button>
-          <button type="button" className="btn-outline" onClick={() => run(() => exportBirdiePoolXLSX(info, club.scores[tid] || {}, SCORE_FLIGHTS), 'birdiePoolExportedAt')}>Birdie pool (Excel)</button>
+          <button type="button" className="btn-outline" onClick={() => run(() => exportResultsPDF({ tournament: info, flightData: results, flights: sortFlights(Object.keys(results)), logoUrl }))}>Results (PDF)</button>
+          <button type="button" className="btn-outline" onClick={() => run(() => exportResultsXLSX(info, results))}>Results (Excel)</button>
+          <button type="button" className="btn-outline" onClick={() => run(() => exportBirdiePoolXLSX(info, cards, flights), 'birdiePoolExportedAt')}>Birdie pool (Excel)</button>
           <button type="button" className="btn-outline" onClick={() => run(() => exportPayoutDocXLSX(info, club.results[tid]), 'payoutGeneratedAt')}>Payout (Excel)</button>
         </div>
       </Panel>

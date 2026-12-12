@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { DB } from '../../db'
 import { generatePairings, parsePairingsCsv } from '../../domain/pairings'
 import { useClub } from '../useClub'
-import { playersIn } from '../roster'
+import { playersIn } from '../../domain/field'
 import { note, stamp } from '../note'
 import { Help, Notice, Panel } from '../ui'
 
@@ -29,7 +29,7 @@ export default function PairingsStep({ event }) {
 
   function relocate(name, target) {
     const player = field.find((row) => row.name === name) || groups.flatMap((group) => group.players).find((row) => row?.name === name)
-    if (!player) return groups
+    if (!player || (target != null && groups[target]?.players?.length >= 4)) return groups
     const cleared = groups.map((group) => ({ ...group, players: (group.players || []).filter((row) => row.name !== name) }))
     if (target == null) return cleared.filter((group) => group.players.length || group.pairing)
     const next = cleared.map((group, index) => index === target && group.players.length < 4

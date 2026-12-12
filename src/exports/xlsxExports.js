@@ -1,9 +1,6 @@
 import * as XLSX from 'xlsx-js-style'
 import { formatName, compareByLastName } from '../utils/formatName'
-import { compareFlights, FLIGHT_ORDER } from '../utils/flightOrder'
-import { calcFlightPOY } from '../utils/poy'
-
-const FLIGHTS = FLIGHT_ORDER
+import { compareFlights, sortFlights } from '../utils/flightOrder'
 
 // ── Beginning-of-season PTM import ───────────────────────────────────────────
 const PTM_NAME_KEYS = ['', 'Player', 'Name', 'Member', 'Golfer', 'Full Name']
@@ -50,39 +47,6 @@ export function parseBeginningPtmXlsx(buffer) {
     out.push({ name, ptm: Math.round(ptm) })
   }
   return out
-}
-
-// ── Results sanitization (shared by results export) ─────────────────────────
-export function sanitizeResultsData(flightData = {}) {
-  const cleanNumber = (value) => {
-    if (value === '' || value == null) return null
-    const num = Number(value)
-    return Number.isFinite(num) ? num : null
-  }
-  const cleanText = (value) => {
-    if (value == null) return ''
-    return String(value).replace(/[^\x20-\x7E]/g, '').trim()
-  }
-
-  return Object.fromEntries(FLIGHTS.map((flight) => {
-    const rows = Array.isArray(flightData?.[flight]) ? flightData[flight] : []
-    const normalizedRows = rows
-      .filter(Boolean)
-      .map((row) => {
-        const score = cleanNumber(row?.score)
-        const ptm = cleanNumber(row?.ptm)
-        return {
-          ...row,
-          name: cleanText(row?.name),
-          score,
-          ptm,
-          preEventPtm: ptm,
-          plusMinus: (score == null || ptm == null) ? null : score - ptm,
-        }
-      })
-      .filter(row => row.name)
-    return [flight, normalizedRows]
-  }))
 }
 
 // ── Excel roster parsing ────────────────────────────────────────────────────
@@ -227,7 +191,7 @@ export function parseRosterXlsx(buffer, membersList) {
     ]
     const rounds = history.filter(v => v != null).length
 
-    const memberName = findMember(rawName)
+    const memberName = membersList.length ? findMember(rawName) : String(rawName).trim()
     const entry = {
       rawName: String(rawName),
       tee, ptm, creditOnBooks, email, homePhone, cellPhone,
@@ -263,30 +227,26 @@ export function exportCreditsXLSX(credits, membersList) {
 // ── Excel: Tournament Results ───────────────────────────────────────────────
 export function exportResultsXLSX(tournament, flightData) {
   if (!tournament) return
-  const sanitizedFlightData = sanitizeResultsData(flightData)
   const wb = XLSX.utils.book_new()
-  for (const fl of FLIGHTS) {
-    const rawPs = sanitizedFlightData[fl] ?? []
-    const ps = calcFlightPOY(rawPs)
-    if (!ps.length) continue
-    const ranked   = [...ps].filter(p => p.rank != null).sort((a, b) => a.rank - b.rank || b.plusMinus - a.plusMinus)
-    const unranked = ps.filter(p => p.rank == null)
-    const rows = [...ranked, ...unranked]
+  for (const fl of sortFlights(Object.keys(flightData))) {
+    const rows = flightData[fl]
+    if (!rows.length) continue
     const wsData = [
       ['Rank', 'Player', 'PTM', 'Score', 'Net', 'POY Pts', 'Eligible'],
       ...rows.map(p => [
-        p.rank ?? '',
+        p.wd ? 'WD' : p.rank || '',
         p.name,
-        p.preEventPtm ?? '',
-        p.score ?? '',
-        p.plusMinus == null ? '' : p.plusMinus,
-        p.poy == null && p.score != null ? 'Pending' : (p.poy == null ? '' : p.poy),
-        p.eligible === false ? 'No' : 'Yes',
+        p.ptm ?? '',
+        p.wd ? '' : p.points,
+        p.rank ? p.plusMinus : '',
+        p.wd ? '' : p.poy,
+        p.eligible == null ? '' : p.eligible ? 'Yes' : 'No',
       ]),
     ]
     const ws = XLSX.utils.aoa_to_sheet(wsData)
     XLSX.utils.book_append_sheet(wb, ws, fl.replace(/[^a-zA-Z0-9 ]/g, '').slice(0, 31))
   }
+  if (!wb.SheetNames.length) throw new Error('Save scores before downloading results.')
   XLSX.writeFile(wb, `${tournament.id.replace(/[^a-z0-9]/gi, '-').toLowerCase()}-results.xlsx`)
 }
 
@@ -438,7 +398,6 @@ export function exportPtmXLSX(membersList, ptmList = [], preTournamentByName = {
   const memberRow = m => {
     const hist = Array.isArray(m.history) ? m.history : []
     return [
-      m.flight ?? 'Unassigned',
       formatName(m.name),
       typeof m.ptm === 'number' ? Math.round(m.ptm) : (m.ptm ?? ''),
       m.tee ?? '',
@@ -446,19 +405,8 @@ export function exportPtmXLSX(membersList, ptmList = [], preTournamentByName = {
     ]
   }
   const wsData = [
-    ['Flight', 'Player', 'PTM', 'Tee', ...roundLabels],
-    ...FLIGHTS.flatMap(fl =>
-      membersList
-        .filter(m => m.active !== false && m.flight === fl)
-        .slice()
-        .sort(compareByLastName)
-        .map(memberRow)
-    ),
-    ...membersList
-      .filter(m => m.active !== false && !FLIGHTS.includes(m.flight))
-      .slice()
-      .sort(compareByLastName)
-      .map(memberRow),
+    ['Player', 'PTM', 'Tee', ...roundLabels],
+    ...membersList.filter(m => m.active !== false).sort(compareByLastName).map(memberRow),
   ]
   const wb = XLSX.utils.book_new()
   const ws = XLSX.utils.aoa_to_sheet(wsData)

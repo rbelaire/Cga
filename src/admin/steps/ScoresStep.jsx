@@ -5,7 +5,7 @@ import { scoreComplete, parseScoreImport } from '../../domain/scores'
 import { sortFlights } from '../../utils/flightOrder'
 import { calcFlightPOY } from '../../utils/poy'
 import { useClub } from '../useClub'
-import { playerRow, playersIn, withPlayer } from '../roster'
+import { FIELD_CAP, playerRow, playersIn, withPlayer } from '../../domain/field'
 import { Help, Notice, Panel } from '../ui'
 
 export default function ScoresStep({ event }) {
@@ -84,7 +84,7 @@ function ScoreForm({ event, initial, onMessage }) {
       })}
       <button type="button" className="btn-primary" disabled={busy} onClick={() => save()}>{busy ? 'Saving…' : 'Save scores'}</button>
       <button type="button" className="btn-outline ml-2" disabled={busy} onClick={() => save(true)}>Save and review</button>
-      {pool.length > 0 && (
+      {present.size < FIELD_CAP && pool.length > 0 && (
         <Panel title="Add a player who was missed">
           <div className="flex flex-wrap gap-2">
             {pool.map((member) => (

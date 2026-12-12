@@ -5,7 +5,7 @@ import { DB } from '../../db'
 import { buildPublish } from '../../domain/publish'
 import { createSnapshotEntry } from '../../services/admin/snapshotService'
 import { useClub } from '../useClub'
-import { playersIn } from '../roster'
+import { playersIn } from '../../domain/field'
 import { note } from '../note'
 import { Confirm, Help, Notice, Panel } from '../ui'
 
@@ -34,18 +34,20 @@ export default function PublishStep({ event }) {
           result: club.results[event.id] || null,
         },
       })
-      await DB.appendSnapshot(snapshot)
-      const status = { ...(club.status || {}), completed: { ...(club.status?.completed || {}), [event.id]: true } }
+      snapshot.version = 2
+      const status = { ...(club.status || {}), revision: snapshot.id, completed: { ...(club.status?.completed || {}), [event.id]: true } }
       await DB.batchPublish({
         tid: event.id,
         ...payload,
+        snapshot,
+        expectedRevision: club.status?.revision ?? null,
         status,
       })
       await note('Results published', event.name, club.actor)
       setMessage('Results published.')
       setOpen(false)
     } catch (error) {
-      setMessage(error?.message || 'Publish did not finish. Nothing partial is guaranteed; check History before trying again.')
+      setMessage(error?.message || 'Publish failed. Check your connection and try again.')
     } finally {
       setBusy(false)
     }
@@ -62,15 +64,20 @@ export default function PublishStep({ event }) {
     </Notice>
   )
 
-  const payload = buildPublish({
-    tournament: event,
-    scoreData: club.scores[event.id],
-    standings: club.standings,
-    poy: club.poy,
-    members: club.members,
-    ptmList: club.ptm,
-    previousResult: club.results[event.id] || null,
-  })
+  let payload
+  try {
+    payload = buildPublish({
+      tournament: event,
+      scoreData: club.scores[event.id],
+      standings: club.standings,
+      poy: club.poy,
+      members: club.members,
+      ptmList: club.ptm,
+      results: club.results,
+    })
+  } catch (error) {
+    return <Notice>{error.message}</Notice>
+  }
 
   return (
     <div className="space-y-4">

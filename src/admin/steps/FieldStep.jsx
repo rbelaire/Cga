@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { DB } from '../../db'
 import { useClub } from '../useClub'
-import { FIELD_CAP, playerRow, playersIn, withPlayer, withoutPlayer } from '../roster'
+import { FIELD_CAP, playerRow, playersIn, withPlayer, withoutPlayer } from '../../domain/field'
 import { note } from '../note'
 import { Confirm, Help, Notice, Panel } from '../ui'
 
@@ -31,7 +31,7 @@ export default function FieldStep({ event }) {
 
   return (
     <div className="space-y-4">
-      <Help>Check everyone who is playing, then mark who has paid. The field saves as you go. Flights come in the next step. The field holds {FIELD_CAP} players.</Help>
+      <Help>Check everyone who is playing, then mark who has paid. The field saves as you go. Use Assign flights above to sort the field. The field holds {FIELD_CAP} players.</Help>
       {message && <Notice>{message}</Notice>}
       <Panel title={`${entered.length} entered · ${Object.keys(paid).length} paid`}>
         {club.members.length === 0 ? <p className="text-sm text-gray-500">The roster is empty. Add players on the Roster page first.</p> : (

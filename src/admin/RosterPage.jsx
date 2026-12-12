@@ -1,11 +1,16 @@
 import { useState } from 'react'
 import { DB } from '../db'
-import { zeroIneligibleSeasonPoints } from '../domain/publish'
+import { pointsRecord, publicPtm, zeroIneligibleSeasonPoints } from '../domain/publish'
 import { buildRoundsByName } from '../utils/poy'
-import { parseBeginningPtmXlsx, parseRosterXlsx } from '../exports/xlsxExports'
 import { useClub } from './useClub'
 import { note } from './note'
 import { Confirm, Help, Notice, Panel } from './ui'
+
+function saveRoster(club, members) {
+  const names = new Set(members.map(row => row.name))
+  const removed = new Set(club.members.filter(row => !names.has(row.name)).map(row => row.name))
+  return DB.saveRoster(members, publicPtm(members, club.ptm.filter(row => !removed.has(row.name))))
+}
 
 const TEES = ['Back', 'Senior', 'Front']
 
@@ -40,13 +45,12 @@ export default function RosterPage() {
           onConfirm={async () => {
             try {
               if (confirm === 'eligibility') {
-                const next = zeroIneligibleSeasonPoints(club.standings, club.poy, buildRoundsByName(club.members))
-                await DB.saveStandings(next.standings)
-                await DB.savePoy(next.poy)
+                const next = zeroIneligibleSeasonPoints(club.standings, buildRoundsByName(club.members))
+                await DB.saveSeason(next, pointsRecord(next))
                 await note('Eligibility updated', 'Cleared season points under 7 rounds', club.actor)
                 setMessage('Season points were updated on the standings and the points record.')
               } else {
-                await DB.saveMembers(club.members.filter((member) => member.name !== confirm))
+                await saveRoster(club, club.members.filter((member) => member.name !== confirm))
                 const credits = { ...club.credits }
                 delete credits[confirm]
                 await DB.saveCredits(credits)
@@ -93,7 +97,7 @@ function MemberRow({ member, credit, onMessage, onRemove }) {
           if (ptm != null && (!Number.isFinite(ptm) || ptm < 0 || ptm > 500)) return onMessage('Points to make must be from 0 to 500.')
           const next = club.members.map((item) => item.name === member.name ? { ...item, name, tee: form.tee, ptm, cell: form.cell, active: form.active } : item)
           if (next.filter((item) => item.name === name).length > 1) return onMessage('That name is already on the roster.')
-          await DB.saveMembers(next)
+          await saveRoster(club, next)
           const credits = { ...club.credits }
           if (member.name !== name) delete credits[member.name]
           const amount = Number(form.credit) || 0
@@ -121,7 +125,7 @@ function AddMember({ onMessage }) {
           const trimmed = name.trim()
           if (!trimmed) return
           if (club.members.some((member) => member.name === trimmed)) return onMessage('That player is already on the roster.')
-          await DB.saveMembers([...club.members, { name: trimmed, ptm: null, tee: 'Back', rounds: 0, history: [], active: true }])
+          await saveRoster(club, [...club.members, { name: trimmed, ptm: null, tee: 'Back', rounds: 0, history: [], active: true }])
           setName('')
           onMessage(`Added ${trimmed}.`)
         }}>Add</button>
@@ -134,17 +138,31 @@ function RosterImport({ onMessage }) {
   const club = useClub()
   return (
     <Panel title="Import a roster spreadsheet">
-      <Help>Use the roster sheet with a name column. Matched players update the roster. Unknown rows are listed and not invented as new members unless the roster is empty.</Help>
+      <Help>Use the roster sheet with a name column. Matched players update the roster. Unmatched names are skipped unless the roster is empty. Published rounds keep their scores and PTM.</Help>
       <input type="file" accept=".xlsx" onChange={(input) => {
         const file = input.target.files?.[0]
         if (!file) return
         const reader = new FileReader()
         reader.onload = async () => {
           try {
+            const { parseRosterXlsx } = await import('../exports/xlsxExports')
             const parsed = parseRosterXlsx(reader.result, club.members)
             const byName = Object.fromEntries(club.members.map((member) => [member.name, member]))
-            for (const row of parsed.matched || []) byName[row.name] = { ...byName[row.name], ...row }
-            await DB.saveMembers(Object.values(byName))
+            for (const row of parsed.matched) {
+              const name = row.memberName
+              const current = byName[name] ?? { name, active: true }
+              const history = row.history.filter(Number.isFinite)
+              const update = { ...current, tee: row.tee || current.tee || 'Back' }
+              if (!current.opening && history.length) {
+                update.history = history
+                update.rounds = Math.max(current.rounds ?? 0, history.length)
+              }
+              if (!current.opening && row.ptm != null && Number.isFinite(Number(row.ptm))) update.ptm = Number(row.ptm)
+              if (row.email) update.email = row.email
+              if (row.cellPhone) update.cell = row.cellPhone
+              byName[name] = update
+            }
+            await saveRoster(club, Object.values(byName))
             onMessage(`Imported ${parsed.matched?.length || 0} players. ${parsed.unmatched?.length || 0} rows did not match.`)
           } catch (error) {
             onMessage(error.message)
@@ -174,6 +192,7 @@ function Beginning({ onMessage }) {
           const reader = new FileReader()
           reader.onload = async () => {
             try {
+              const { parseBeginningPtmXlsx } = await import('../exports/xlsxExports')
               const list = parseBeginningPtmXlsx(reader.result)
               await DB.saveBeginningPtm(list)
               onMessage(`Saved ${list.length} beginning scores.`)

@@ -16,16 +16,24 @@ export default function HistoryPage() {
     const data = pick?.data || {}
     setBusy(true)
     try {
-      if (Array.isArray(data.members)) await DB.saveMembers(data.members)
-      if (data.standings) await DB.saveStandings(data.standings)
-      if (data.poy) await DB.savePoy(data.poy)
-      if (Array.isArray(data.ptm)) await DB.savePtm(data.ptm)
-      if (data.credits && typeof data.credits === 'object') await DB.saveCredits(data.credits)
-      if (data.status) await DB.saveTournamentStatus(data.status)
-      if (pick.tid && data.result) await DB.saveResult(pick.tid, data.result)
-      if (pick.tid && data.scores) await DB.saveScores(pick.tid, data.scores)
-      if (pick.tid && data.payments) await DB.savePayments(pick.tid, data.payments)
-      if (pick.tid && Array.isArray(data.pairings)) await DB.savePairings(pick.tid, data.pairings, { tournament: pick.details || '' })
+      if (pick.type === 'pre-publish' && Object.hasOwn(data, 'result')) {
+        await DB.batchPublish({
+          tid: pick.tid, resultDoc: data.result, members: data.members, standings: data.standings,
+          poy: data.poy, ptm: data.ptm, status: data.status ?? { completed: {} },
+          expectedRevision: pick.version === 2 ? pick.id : null,
+        })
+      } else {
+        if (Array.isArray(data.members)) await DB.saveMembers(data.members)
+        if (data.standings) await DB.saveStandings(data.standings)
+        if (data.poy) await DB.savePoy(data.poy)
+        if (Array.isArray(data.ptm)) await DB.savePtm(data.ptm)
+        if (data.credits && typeof data.credits === 'object') await DB.saveCredits(data.credits)
+        if (data.status) await DB.saveTournamentStatus(data.status)
+        if (pick.tid && data.result) await DB.saveResult(pick.tid, data.result)
+        if (pick.tid && data.scores) await DB.saveScores(pick.tid, data.scores)
+        if (pick.tid && data.payments) await DB.savePayments(pick.tid, data.payments)
+        if (pick.tid && Array.isArray(data.pairings)) await DB.savePairings(pick.tid, data.pairings, { tournament: pick.details || '' })
+      }
       await note('Restored a snapshot', getSnapshotLabel(pick), club.actor)
       setMessage('Restored. Public pages will catch up in a moment.')
       setPick(null)
@@ -47,7 +55,9 @@ export default function HistoryPage() {
             {club.snapshots.map((entry) => (
               <li key={entry._id || entry.id} className="bg-white border border-[#E5E0D4] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <span className="text-sm">{getSnapshotLabel(entry)} · {entry.details}</span>
-                <button type="button" className="btn-outline" onClick={() => setPick(entry)}>Restore</button>
+                {entry.type !== 'pre-publish' || (club.status?.revision ? entry.id === club.status.revision : !entry.version && entry === club.snapshots[0])
+                  ? <button type="button" className="btn-outline" onClick={() => setPick(entry)}>Restore</button>
+                  : <span className="text-xs">Archived</span>}
               </li>
             ))}
           </ul>
@@ -67,7 +77,7 @@ export default function HistoryPage() {
         )}
       </section>
       {pick && (
-        <Confirm title="Restore this snapshot?" body="This overwrites the current roster and season points with the saved copy." confirmLabel="Restore" busy={busy} onCancel={() => setPick(null)} onConfirm={restore} />
+        <Confirm title="Restore this snapshot?" body="This restores the roster and standings. If the event was unpublished, its public result will disappear." confirmLabel="Restore" busy={busy} onCancel={() => setPick(null)} onConfirm={restore} />
       )}
     </div>
   )

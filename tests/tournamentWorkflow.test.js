@@ -33,18 +33,17 @@ test('reports partial states when payments, entries, pairings, and scores are mi
     resultsByTournament: {},
   })
 
-  assert.equal(state.counts.paidCount, 4)
+  assert.equal(state.counts.paidCount, 3)
   assert.equal(state.counts.enteredCount, 3)
   assert.equal(state.counts.pairedCount, 2)
   assert.equal(state.counts.scoredCount, 1)
   assert.deepEqual(
     state.steps.map(s => [s.key, s.status]),
     [
-      ['payments', 'complete'],
-      ['entries', 'partial'],
+      ['field', 'complete'],
       ['pairings', 'partial'],
       ['scores', 'partial'],
-      ['results', 'not_started'],
+      ['publish', 'not_started'],
     ],
   )
 })
@@ -79,7 +78,7 @@ test('marks all steps complete when full workflow is finished', () => {
 
   assert.deepEqual(
     state.steps.map(s => s.status),
-    ['complete', 'complete', 'complete', 'complete', 'complete'],
+    ['complete', 'complete', 'complete', 'complete'],
   )
 })
 
@@ -104,8 +103,9 @@ test('keeps results step partial when published before all scores are entered', 
     },
   })
 
-  const resultsStep = state.steps.find(step => step.key === 'results')
+  const resultsStep = state.steps.find(step => step.key === 'publish')
   assert.equal(resultsStep?.status, 'partial')
-  assert.match(resultsStep?.label ?? '', /scores 1\/2/)
+  assert.equal(state.next, 'scores')
+  assert.equal(state.steps.find(step => step.key === 'scores').label, '1/2 scored')
 })
 
