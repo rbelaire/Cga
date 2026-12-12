@@ -54,8 +54,8 @@ export default function TournamentDetail() {
                       <tr key={row.name} className="border-t border-[#E5E0D4]">
                         <td className="py-2 pr-3 stat-number">{row.wd ? 'WD' : row.rank || '—'}</td>
                         <td className="py-2 pr-3">{formatName(row.name)}</td>
-                        <td className="py-2 pr-3 stat-number">{row.points}</td>
-                        {flight !== NEW_PLAYERS_FLIGHT && <td className="py-2 stat-number">{row.plusMinus > 0 ? `+${row.plusMinus}` : row.plusMinus}</td>}
+                        <td className="py-2 pr-3 stat-number">{row.wd ? '—' : row.points}</td>
+                        {flight !== NEW_PLAYERS_FLIGHT && <td className="py-2 stat-number">{row.wd ? '—' : row.plusMinus > 0 ? `+${row.plusMinus}` : row.plusMinus}</td>}
                       </tr>
                     ))}
                   </tbody>

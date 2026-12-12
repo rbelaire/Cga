@@ -7,9 +7,9 @@ function useCloud(listen) {
   const [state, setState] = useState({ data: undefined, ready: false })
   useEffect(() => {
     let alive = true
-    const unsubscribe = listen((data) => {
+    const unsubscribe = listen((data, error) => {
       queueMicrotask(() => {
-        if (alive) setState({ data: data ?? null, ready: true })
+        if (alive) setState({ data: data ?? null, ready: !error, error })
       })
     })
     return () => {
@@ -39,7 +39,8 @@ export default function ClubProvider({ children }) {
   const changelog = useCloud(DB.listenChangelog)
   const snapshots = useCloud(DB.listenSnapshots)
   const status = useCloud(DB.listenTournamentStatus)
-  const ready = [members, scores, payments, standings, poy, ptm, results, status].every((item) => item.ready)
+  const required = [members, scores, payments, standings, poy, ptm, results, status, pairings, lifecycle]
+  const ready = required.every(item => item.ready)
 
   const value = useMemo(() => ({
     ready,
@@ -63,5 +64,6 @@ export default function ClubProvider({ children }) {
     status: status.data || { completed: {} },
   }), [ready, user, members, standings, poy, ptm, beginning, credits, users, scores, pairings, payments, paymentMeta, lifecycle, results, rules, changelog, snapshots, status])
 
+  if (required.some(item => item.error)) return <p role="alert">Club data failed to load. Refresh before making changes.</p>
   return <ClubContext.Provider value={value}>{children}</ClubContext.Provider>
 }

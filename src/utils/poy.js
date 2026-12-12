@@ -1,3 +1,5 @@
+import { scoreOf } from '../domain/scores.js'
+
 // ── POY (Player of the Year) calculation ────────────────────────────────────
 export const POY_BASE_POINTS     = 350  // points awarded to the flight winner
 export const POY_POINTS_PER_RANK = 25   // points deducted per rank position below first
@@ -14,10 +16,6 @@ export const POY_POINTS_PER_RANK = 25   // points deducted per rank position bel
  * affects the plus/minus value shown on leaderboards, score entry, and exports.
  */
 export const PROVISIONAL_PM_CAP = 2
-const isProvisional = p => p?.rounds === 1 || p?.rounds === 2
-
-// Provisional status for the retroactive display cap is keyed on a player's
-// current lifetime completed rounds: 1 or 2 total rounds = their 2nd or 3rd event.
 const isProvisionalRounds = rounds => rounds === 1 || rounds === 2
 
 const normNameKey = name => String(name ?? '').trim().toLowerCase()
@@ -60,34 +58,26 @@ export function capProvisionalLeaderboard(leaderboard, roundsByName) {
   }
   return out
 }
+
 export function calcFlightPOY(players) {
-  if (!players.length) return players
-  const n     = players.length
-  const scale = Array.from({ length: n }, (_, i) => POY_BASE_POINTS - POY_POINTS_PER_RANK * i)
-
-  const withPM = players.map((p, i) => {
-    const hasData = !p.wd && p.ptm !== '' && p.score !== '' && p.ptm != null && p.score != null
-    return { ...p, _i: i, _has: hasData, plusMinus: hasData ? Number(p.score) - Number(p.ptm) : null }
+  const rows = players.map(player => {
+    const score = scoreOf(player)
+    const target = scoreOf({ score: player.ptm })
+    const plusMinus = score == null || target == null ? null : score - target
+    return { ...player, plusMinus, rank: null, poy: null }
   })
-
-  const complete = withPM.filter(p => p._has).sort((a, b) => b.plusMinus - a.plusMinus)
-  const rankMap  = {}
-  let pos = 0
-  while (pos < complete.length) {
-    const val   = complete[pos].plusMinus
-    const group = []
-    let j = pos
-    while (j < complete.length && complete[j].plusMinus === val) { group.push(j); j++ }
-    const avg = group.reduce((s, idx) => s + (scale[idx] ?? 0), 0) / group.length
-    group.forEach(idx => {
-      rankMap[complete[idx]._i] = { rank: pos + 1, poy: complete[idx].eligible !== false ? avg : 0 }
-    })
-    pos = j
+  const ranked = rows.filter(row => row.plusMinus != null).sort((a, b) => b.plusMinus - a.plusMinus)
+  for (let start = 0; start < ranked.length;) {
+    let end = start + 1
+    while (end < ranked.length && ranked[end].plusMinus === ranked[start].plusMinus) end++
+    // A tie earns the average of the first and last occupied positions.
+    const points = POY_BASE_POINTS - POY_POINTS_PER_RANK * (start + end - 1) / 2
+    for (const row of ranked.slice(start, end)) {
+      row.rank = start + 1
+      row.poy = row.eligible === false ? 0 : points
+      if (isProvisionalRounds(row.rounds)) row.plusMinus = Math.min(row.plusMinus, PROVISIONAL_PM_CAP)
+    }
+    start = end
   }
-  return withPM.map((p, i) => {
-    const displayPM = (isProvisional(p) && p.plusMinus != null)
-      ? Math.min(p.plusMinus, PROVISIONAL_PM_CAP)
-      : p.plusMinus
-    return { ...p, rank: rankMap[i]?.rank ?? null, poy: rankMap[i]?.poy ?? null, plusMinus: displayPM }
-  })
+  return rows
 }

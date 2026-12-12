@@ -3,7 +3,7 @@ import { DB } from '../db'
 import { useSubscription } from '../hooks/useSubscription'
 import { buildMostImproved } from '../domain/improved'
 import { computeScratch } from '../utils/computeScratch'
-import { FLIGHT_ORDER } from '../utils/flightOrder'
+import { seasonRows } from '../domain/publish'
 import { formatName } from '../utils/formatName'
 import PageWrapper from '../components/layout/PageWrapper'
 import Empty from '../components/ui/Empty'
@@ -25,6 +25,7 @@ export default function Standings() {
   useEffect(() => { document.title = 'Standings | CGA 2026' }, [])
   const [tab, setTab] = useState('hdcp')
   const standings = useSubscription(DB.listenStandings, [])
+  const rows = useMemo(() => seasonRows(standings), [standings])
   const ptm = useSubscription(DB.listenPtm, [])
   const beginning = useSubscription(DB.listenBeginningPtm, [])
   const results = useSubscription(DB.listenResults, [])
@@ -45,13 +46,7 @@ export default function Standings() {
 
       {tab === 'hdcp' && (
         <div className="space-y-6">
-          {FLIGHT_ORDER.every((flight) => !(standings?.flights?.[flight] || []).length) && <Empty title="Handicap standings are not posted yet." />}
-          {FLIGHT_ORDER.map((flight) => {
-            const rows = standings?.flights?.[flight] || []
-            if (!rows.length) return null
-            return (
-              <section key={flight}>
-                <h2 className="font-heading font-bold text-forest mb-2">{flight}</h2>
+          {!rows.length ? <Empty title="Handicap standings are not posted yet." /> : (
                 <div className="overflow-x-auto bg-white border border-[#E5E0D4] rounded-xl">
                   <table className="w-full text-sm">
                     <thead><tr className="text-left text-xs uppercase text-gray-500"><th className="px-3 py-2">#</th><th className="px-3 py-2">Player</th><th className="px-3 py-2">Points</th><th className="px-3 py-2">Events</th><th className="px-3 py-2">PTM</th></tr></thead>
@@ -68,9 +63,7 @@ export default function Standings() {
                     </tbody>
                   </table>
                 </div>
-              </section>
-            )
-          })}
+          )}
         </div>
       )}
 

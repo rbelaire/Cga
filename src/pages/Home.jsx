@@ -8,7 +8,7 @@ import { latestResultTournament, mergeSchedule, nextTournament, feeLabel } from 
 import { formatDateLong, timeUntil } from '../utils/formatDate'
 import { computeScratch } from '../utils/computeScratch'
 import { buildRoundsByName, capProvisionalLeaderboard } from '../utils/poy'
-import { FLIGHT_ORDER } from '../utils/flightOrder'
+import { seasonRows } from '../domain/publish'
 import { buildFlightWinnerCards } from '../utils/flightWinners'
 import RankList from '../components/ui/RankList'
 
@@ -34,8 +34,9 @@ export default function Home() {
   const latest = latestResultTournament(schedule, capped)
   const latestResult = latest ? capped[latest.id] : null
   const winners = latestResult ? buildFlightWinnerCards(latestResult, latest?.format) : []
-  const hdcp = useMemo(() => FLIGHT_ORDER.flatMap((flight) => standings?.flights?.[flight] || [])
-    .sort((a, b) => (b.poy ?? 0) - (a.poy ?? 0)).slice(0, 10), [standings])
+  const hdcp = useMemo(() => seasonRows(standings).slice(0, 10), [standings])
+  const pairingDocs = useSubscription(DB.listenPairings, [])
+  const pairedEvent = upcoming ?? latest
   const scratch = useMemo(() => computeScratch(results || {}).slice(0, 10), [results])
   const sponsorNames = [...(sponsors.tournament || []), ...(sponsors.banquet || []), ...(sponsors.trophy || [])]
 
@@ -47,7 +48,12 @@ export default function Home() {
           <h1 className="mt-2 text-3xl sm:text-5xl font-heading font-bold">Carencro Golf Association</h1>
           <p className="mt-3 max-w-2xl text-white/80">The 2026 season schedule, pairings, and standings.</p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link to="/tournaments" className="bg-gold text-forest font-heading font-semibold px-4 py-2.5 rounded-md">See the schedule</Link>
+            <Link to={upcoming ? `/tournaments/${upcoming.id}` : '/tournaments'} className="bg-gold text-forest font-heading font-semibold px-4 py-2.5 rounded-md">{upcoming ? 'Next event' : 'Schedule'}</Link>
+            {pairedEvent && pairingDocs?.[pairedEvent.id]?.length > 0 && (
+              <Link to={`/pairings/${pairedEvent.id}`} className="btn-outline bg-white">Pairings</Link>
+            )}
+            {latest && <Link to={`/tournaments/${latest.id}`} className="btn-outline bg-white">Results</Link>}
+            <Link to="/standings" className="btn-outline bg-white">Standings</Link>
             <a href="https://venmo.com/CGA-Pay" className="border border-white/30 px-4 py-2.5 rounded-md font-heading font-semibold" target="_blank" rel="noreferrer">Pay $75 dues on Venmo</a>
           </div>
         </div>

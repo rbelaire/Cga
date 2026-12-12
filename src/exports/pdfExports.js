@@ -309,7 +309,7 @@ export async function exportFieldRosterPDF({ tournament, paymentMap, members, fl
   doc.save(safeFilename(clean.id, 'field-roster', clean.name))
 }
 
-export async function exportResultsPDF({ tournament, flightData, flights, calcFlightPOY, logoUrl }) {
+export async function exportResultsPDF({ tournament, flightData, flights, logoUrl }) {
   const clean = sanitizeTournamentData({ ...tournament })
   const logo = await loadAssetBase64(logoUrl)
   const { doc, cursorY, withFooter } = createExportPage({
@@ -320,7 +320,7 @@ export async function exportResultsPDF({ tournament, flightData, flights, calcFl
     logo,
   })
 
-  const hasScores = flights.some(fl => (flightData?.[fl] ?? []).some(p => p?.score != null && p?.score !== ''))
+  const hasScores = flights.some(fl => (flightData?.[fl] ?? []).some(p => p?.wd || p?.points != null))
   let y = cursorY
 
   if (!hasScores) {
@@ -348,14 +348,7 @@ export async function exportResultsPDF({ tournament, flightData, flights, calcFl
   }
 
   for (const fl of flights) {
-    const rows = calcFlightPOY(flightData?.[fl] ?? [])
-      .slice()
-      .sort((a, b) => {
-        if (a.rank == null && b.rank == null) return 0
-        if (a.rank == null) return 1
-        if (b.rank == null) return -1
-        return a.rank - b.rank
-      })
+    const rows = flightData[fl] ?? []
     if (!rows.length) continue
     y = ensurePageSpace(doc, y, 20)
 
@@ -374,12 +367,12 @@ export async function exportResultsPDF({ tournament, flightData, flights, calcFl
       startY: y,
       head: ['Rank', 'Player', 'PTM', 'Score', normalizeResultsHeader('+/-'), 'POY'],
       body: rows.map(p => [
-        formatValue(p.rank, 'number'),
+        p.wd ? 'WD' : formatValue(p.rank || null, 'number'),
         formatText(p.name, 'Not available'),
         formatPTM(p.ptm),
-        formatScore(p.score),
-        formatTrend(p.plusMinus),
-        fmtResultPoy(p),
+        p.wd ? '—' : formatScore(p.points),
+        p.wd || !p.rank ? '—' : formatTrend(p.plusMinus),
+        p.wd ? '—' : fmtResultPoy(p),
       ]),
       columnStyles: resultsColumnStyles,
       fontSize: 7.5,

@@ -1,10 +1,11 @@
+import { useNavigate } from 'react-router-dom'
 import { useState } from 'react'
 import { DB } from '../../db'
-import { parseScoreImport } from '../../domain/scores'
-import { SCORE_FLIGHTS } from '../../utils/flightOrder'
+import { scoreComplete, parseScoreImport } from '../../domain/scores'
+import { sortFlights } from '../../utils/flightOrder'
 import { calcFlightPOY } from '../../utils/poy'
 import { useClub } from '../useClub'
-import { playerRow, playersIn, withPlayer } from '../roster'
+import { FIELD_CAP, playerRow, playersIn, withPlayer } from '../../domain/field'
 import { Help, Notice, Panel } from '../ui'
 
 export default function ScoresStep({ event }) {
@@ -24,6 +25,7 @@ export default function ScoresStep({ event }) {
 
 function ScoreForm({ event, initial, onMessage }) {
   const club = useClub()
+  const navigate = useNavigate()
   const [flights, setFlights] = useState(initial)
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -37,11 +39,12 @@ function ScoreForm({ event, initial, onMessage }) {
     })
   }
 
-  async function save(next = flights) {
+  async function save(review = false) {
     setBusy(true)
     onMessage('')
     try {
-      await DB.saveScores(event.id, next)
+      await DB.saveScores(event.id, flights)
+      if (review) return navigate(`/admin?event=${event.id}&step=publish`)
       onMessage('Scores saved.')
     } catch (error) {
       onMessage(error.message || 'Scores were not saved.')
@@ -53,7 +56,7 @@ function ScoreForm({ event, initial, onMessage }) {
   return (
     <div className="space-y-4">
       <Help>Type the Stableford score for each player. WD withdraws them from the results. Save when the card is ready. A player on their 2nd or 3rd round shows at most +2, but the real score is what counts for points.</Help>
-      {SCORE_FLIGHTS.map((flight) => {
+      {sortFlights(Object.keys(flights)).map((flight) => {
         const rows = flights[flight] || []
         if (!rows.length) return null
         const ranked = calcFlightPOY(rows.map((row) => ({ ...row, eligible: (row.rounds ?? 0) >= 7 && row.eligible !== false })))
@@ -67,10 +70,10 @@ function ScoreForm({ event, initial, onMessage }) {
                     <tr key={row.name} className="border-t border-[#E5E0D4]">
                       <td className="py-2 pr-2">{row.name}</td>
                       <td className="stat-number">{row.ptm}</td>
-                      <td><input inputMode="decimal" value={row.score ?? ''} onChange={(input) => update(flight, row.name, { score: input.target.value })} className="w-20 rounded border border-[#E5E0D4] px-2 py-1" /></td>
+                      <td><input aria-label={`Score for ${row.name}`} disabled={Boolean(row.wd)} aria-invalid={Boolean(row.score) && !scoreComplete(row)} inputMode="decimal" value={row.score ?? ''} onChange={(input) => update(flight, row.name, { score: input.target.value })} className="aria-invalid:border-red-700 w-20 rounded border border-[#E5E0D4] px-2 py-1" /></td>
                       <td className="stat-number">{row.plusMinus ?? '—'}</td>
                       <td className="stat-number">{row.poy ?? '—'}</td>
-                      <td><input type="checkbox" checked={Boolean(row.wd)} onChange={(input) => update(flight, row.name, { wd: input.target.checked })} /></td>
+                      <td><input aria-label={`WD for ${row.name}`} type="checkbox" checked={Boolean(row.wd)} onChange={(input) => update(flight, row.name, { wd: input.target.checked })} /></td>
                     </tr>
                   ))}
                 </tbody>
@@ -80,7 +83,8 @@ function ScoreForm({ event, initial, onMessage }) {
         )
       })}
       <button type="button" className="btn-primary" disabled={busy} onClick={() => save()}>{busy ? 'Saving…' : 'Save scores'}</button>
-      {pool.length > 0 && (
+      <button type="button" className="btn-outline ml-2" disabled={busy} onClick={() => save(true)}>Save and review</button>
+      {present.size < FIELD_CAP && pool.length > 0 && (
         <Panel title="Add a player who was missed">
           <div className="flex flex-wrap gap-2">
             {pool.map((member) => (

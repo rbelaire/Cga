@@ -9,6 +9,7 @@ import {
   query,
   setDoc,
   writeBatch,
+  runTransaction,
 } from 'firebase/firestore'
 import { db } from '../lib/firebase/client'
 import { normalizePairings } from '../domain/pairings.js'
@@ -123,17 +124,34 @@ export function createLiveDb() {
       (snap) => cb(snap.docs.map((item) => ({ ...item.data(), _id: item.id }))),
       (error) => cb([], error),
     ),
-    appendSnapshot: (entry) => addDoc(collection(db, 'cgaSnapshots'), entry),
     saveResult: (tid, data) => setDoc(doc(db, 'cgaResults', tid), data),
-    batchPublish: async ({ tid, resultDoc, standings, poy, members, ptm, status }) => {
+    saveSeason: async (standings, poy) => {
       const batch = writeBatch(db)
-      batch.set(doc(db, 'cgaResults', tid), resultDoc)
       batch.set(ref('cga/standings'), standings)
       batch.set(ref('cga/poy'), poy)
-      if (members) batch.set(ref('cga/members'), { list: members })
-      if (ptm) batch.set(ref('cga/ptm'), { list: ptm })
-      if (status) batch.set(ref('cga/tournamentStatus'), status)
       await batch.commit()
     },
+    saveRoster: async (members, ptm) => {
+      const batch = writeBatch(db)
+      batch.set(ref('cga/members'), { list: members })
+      batch.set(ref('cga/ptm'), { list: ptm })
+      await batch.commit()
+    },
+    batchPublish: ({ tid, resultDoc, standings, poy, members, ptm, status, snapshot, expectedRevision }) =>
+      runTransaction(db, async tx => {
+        const current = await tx.get(ref('cga/tournamentStatus'))
+        if ((current.data()?.revision ?? null) !== expectedRevision) {
+          throw new Error('The season changed. Reload and review the latest results.')
+        }
+        if (snapshot) tx.set(doc(db, 'cgaSnapshots', snapshot.id), snapshot)
+        const result = doc(db, 'cgaResults', tid)
+        if (resultDoc === null) tx.delete(result)
+        else tx.set(result, resultDoc)
+        tx.set(ref('cga/standings'), standings)
+        tx.set(ref('cga/poy'), poy)
+        tx.set(ref('cga/members'), { list: members })
+        tx.set(ref('cga/ptm'), { list: ptm })
+        tx.set(ref('cga/tournamentStatus'), status)
+      }),
   }
 }

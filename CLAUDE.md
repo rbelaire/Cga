@@ -31,7 +31,7 @@ Saves go straight to Firestore after the first snapshot arrives. There is no loc
 ## Scoring
 - POY: 350 for the flight winner, −25 per place, ties share the average, `eligible: false` gets 0. Eligibility is 7 rounds. Ranking uses the true plus/minus. A player with lifetime `rounds` of 1 or 2 displays at most +2.
 - PTM from the last 7 scores: 1 score → that score; 2 → the higher; 3–6 → drop the low and average; 7 → drop the two low scores and average the rest. Floor is 6.
-- Publishing adds this event’s points onto the season and, on a republish, subtracts the previous result for that event first. Players who did not play stay. `cga/ptm` is updated because the public points tab reads it.
+- Publication rebuilds season totals from player opening balances and linked event results. Legacy corrections replace the old contribution in the opening balance. Players who did not play stay. `cga/ptm` is updated because the public points tab reads it.
 - Most improved: `currentPtm - beginningPtm`, qualified at 7 total rounds and 3 rounds whose result date is this calendar year.
 - A past calendar date, a static `completed` status, or `tournamentStatus.completed[id]` marks an event finished. The next event is the first one still upcoming. Countdown dates are local calendar dates.
 

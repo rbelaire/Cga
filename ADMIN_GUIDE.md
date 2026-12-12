@@ -1,16 +1,24 @@
-# Running an event
+# Run a tournament
 
-Open Admin and pick the event. The steps stay in order. Each change saves immediately. There is no separate draft to remember.
+Open **Admin → Events** and choose the tournament.
 
-1. **Who is playing.** Check the players who are coming and mark who has paid. The field holds 120 players.
-2. **Flights.** Sort by points to make, or move a player by tapping their name and then the flight.
-3. **Pairings.** Build groups, start from blank groups, or import a CSV with `group` and `player` columns. Groups post to the public pairings page when you save them.
-4. **Scores.** Enter Stableford scores. WD marks a withdrawal. Save scores when the card is ready. You can enter scores before pairings exist.
-5. **Review.** Read the checklist. Season points are added to what players already have. Players who did not play keep their points.
-6. **Publish.** Confirm. A snapshot is saved first. History can put the roster and season points back.
+1. **Field** — Check everyone playing, then mark payments. Open **Assign flights** to sort by points to make or move individual players. Sorting creates extra flights as needed for up to 120 players.
+2. **Pairings** — Choose **Build groups**, start with blank groups, or import a CSV with `group` and `player` columns. Changes appear on the public pairings page. Check groups again after a late entry.
+3. **Scores** — Enter Stableford scores or paste names and scores. Zero counts as a score. Mark withdrawals **WD**. Choose **Save scores** to pause or **Save and review** to continue. You can enter scores before posting pairings.
+4. **Publish** — Check each flight, choose **Publish results**, confirm, then open **View public results**. A missing or invalid score blocks publication.
 
-Roster holds names, tees, points to make, phones, credit, the beginning-of-year list, and the button that clears season points for players under 7 rounds. That button updates both the public standings and the points record.
+## Correct a result
 
-Downloads make the PDFs and spreadsheets. Accounts add or disable board admins.
+Edit and save that event’s scores, then publish again. The event replaces its previous contribution. A player keeps one season total across flights. Event targets stay as played. Current points to make use the latest seven scores in date order.
 
-Practice mode (`npm run dev:seed`) uses sample players in the browser only. The gold banner means nothing is written to the live site.
+If an older event cannot be matched to imported history, verify the original scorecards before changing the opening records.
+
+## Undo publication
+
+Open **History** and restore the latest available publication snapshot. This replaces the roster and season totals with the saved copies, including any intervening edits to those records. The first publication rolls back to no public result. A republish rolls back to the previous result. The saved scorecard remains available for corrections.
+
+## Other tools
+
+**Roster** manages players, club credit and beginning-of-year points. **Downloads** creates PDF and Excel files. Results downloads use the official leaderboard after publication. **Accounts** manages board access.
+
+The gold practice banner means all changes are temporary. Reloading resets the sample club.

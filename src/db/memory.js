@@ -148,10 +148,27 @@ export function createMemoryDb(initial = createSeed()) {
     listenLifecycleForTournament: (tid, cb) => sub('lifecycle', (all) => cb(all?.[tid] ?? null)),
     saveLifecycle: async (tid, data) => { state.lifecycle[tid] = clone(data); emit('lifecycle') },
     listenSnapshots: (cb) => sub('snapshots', cb),
-    appendSnapshot: async (entry) => { state.snapshots.unshift({ ...clone(entry), _id: entry.id }); emit('snapshots') },
     saveResult: async (tid, data) => { state.results[tid] = clone(data); emit('results') },
-    batchPublish: async ({ tid, resultDoc, standings, poy, members, ptm, status }) => {
-      state.results[tid] = clone(resultDoc)
+    saveSeason: async (standings, poy) => {
+      state.standings = clone(standings)
+      state.poy = clone(poy)
+      emit('standings')
+      emit('poy')
+    },
+    saveRoster: async (members, ptm) => {
+      state.members = clone(members)
+      state.ptm = clone(ptm)
+      emit('members')
+      emit('ptm')
+    },
+    batchPublish: async ({ tid, resultDoc, standings, poy, members, ptm, status, snapshot, expectedRevision }) => {
+      if ((state.status?.revision ?? null) !== expectedRevision) throw new Error('The season changed. Reload and review the latest results.')
+      if (snapshot) {
+        state.snapshots.unshift({ ...clone(snapshot), _id: snapshot.id })
+        emit('snapshots')
+      }
+      if (resultDoc === null) delete state.results[tid]
+      else state.results[tid] = clone(resultDoc)
       state.standings = clone(standings)
       state.poy = clone(poy)
       if (members) state.members = clone(members)

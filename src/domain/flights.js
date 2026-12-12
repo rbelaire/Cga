@@ -12,14 +12,16 @@ export function autoAssignFlights(players = [], extraFlights = []) {
     else scored.push(player)
   }
   scored.sort((a, b) => Number(b.ptm) - Number(a.ptm) || a.name.localeCompare(b.name))
-  const count = scored.length
-  const flightCount = scoredFlights.length
-  const perFlight = count < flightCount ? 1 : Math.min(14, Math.floor(count / flightCount))
+  // Add enough flights for the 14-player target, then spread the remainder.
+  for (let number = 6; scored.length > scoredFlights.length * 14; number++) {
+    const label = `${number}th Flight`
+    if (scoredFlights.includes(label)) continue
+    scoredFlights.push(label)
+    groups[label] = []
+  }
   scored.forEach((player, index) => {
-    const flightIndex = perFlight > 0 && index < perFlight * (flightCount - 1)
-      ? Math.floor(index / perFlight)
-      : flightCount - 1
-    groups[scoredFlights[flightIndex]].push(player)
+    const flight = scoredFlights[Math.floor(index * Math.min(scored.length, scoredFlights.length) / scored.length)]
+    groups[flight].push(player)
   })
   groups[NEW_PLAYERS_FLIGHT] = newcomers
   return groups

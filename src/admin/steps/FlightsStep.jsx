@@ -3,7 +3,7 @@ import { DB } from '../../db'
 import { autoAssignFlights } from '../../domain/flights'
 import { FLIGHT_ORDER, NEW_PLAYERS_FLIGHT } from '../../utils/flightOrder'
 import { useClub } from '../useClub'
-import { playerRow, playersIn } from '../roster'
+import { playersIn } from '../../domain/field'
 import { Help, Notice, Panel } from '../ui'
 
 export default function FlightsStep({ event }) {
@@ -12,7 +12,8 @@ export default function FlightsStep({ event }) {
   const [selected, setSelected] = useState('')
   const [message, setMessage] = useState('')
   const tid = event.id
-  const extra = club.lifecycle[tid]?.extraFlights || []
+  const extra = [...new Set([...(club.lifecycle[tid]?.extraFlights ?? []), ...Object.keys(club.scores[tid] ?? {})])]
+    .filter(name => !FLIGHT_ORDER.includes(name) && name !== NEW_PLAYERS_FLIGHT)
   const flights = [...FLIGHT_ORDER, ...extra, NEW_PLAYERS_FLIGHT]
   const rows = playersIn(club.scores[tid])
 
@@ -23,18 +24,12 @@ export default function FlightsStep({ event }) {
   }
 
   async function sortFlights() {
-    const members = Object.fromEntries(club.members.map((member) => [member.name, member]))
-    const players = rows.map((row) => ({ ...row, ptm: members[row.name]?.ptm ?? row.ptm, rounds: members[row.name]?.rounds ?? row.rounds }))
-    const groups = autoAssignFlights(players, extra)
+    const groups = autoAssignFlights(Object.values(club.scores[tid] ?? {}).flat(), extra)
     const next = {}
     for (const [flight, list] of Object.entries(groups)) {
-      if (!list.length) continue
-      next[flight] = list.map((player) => {
-        const prev = rows.find((row) => row.name === player.name) || {}
-        return { ...playerRow(player), score: prev.score || '', wd: Boolean(prev.wd), eligible: prev.eligible !== false }
-      })
+      if (list.length) next[flight] = list
     }
-    await save(next)
+    await save(next, Object.keys(groups).filter(name => !FLIGHT_ORDER.includes(name) && name !== NEW_PLAYERS_FLIGHT))
     setMessage('Flights were sorted by points to make. New players stay in their own group.')
   }
 

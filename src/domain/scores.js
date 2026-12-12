@@ -1,3 +1,15 @@
+export function scoreOf(row) {
+  if (row?.wd) return null
+  const raw = row?.score ?? row?.points
+  if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
+  if (typeof raw !== 'string' || !/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(raw.trim())) return null
+  return Number.isFinite(Number(raw)) ? Number(raw) : null
+}
+
+export function scoreComplete(row) {
+  return row?.wd === true || scoreOf(row) != null
+}
+
 export function parseScoreImport(text) {
   const lines = String(text || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
   if (!lines.length) return []
